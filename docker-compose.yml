@@ -1,0 +1,48 @@
+# Docker Compose для сборки ядра и сервисов
+services:
+  # Контейнер для сборки ядра
+  build-container:
+    build:
+      context: ./docker
+      dockerfile: Dockerfile.build
+    container_name: kernel-build
+    # Постоянные каталоги в хост-системе (артефакты)
+    volumes:
+      - ./artifacts:/artifacts:rw
+      - ./tftpboot:/tftpboot:rw
+      - ./build:/build:rw
+    working_dir: /build
+    # По умолчанию запускаем bash для ручного управления
+    command: bash
+
+  # TFTP сервер (кристал/tftp-server)
+  tftp-server:
+    image: cristol/tftp-server:latest
+    container_name: tftp-server
+    # Постоянные каталоги в хост-системе
+    volumes:
+      - ./tftpboot:/tftpboot:ro
+    ports:
+      - "69:69/udp"
+    network_mode: host
+    privileged: true
+    restart: unless-stopped
+
+  # NFS сервер (собственный образ)
+  nfs-server:
+    build:
+      context: ./docker
+      dockerfile: Dockerfile.nfs
+    image: nfs-server:latest
+    container_name: nfs-server
+    # Постоянные каталоги в хост-системе
+    volumes:
+      - ./config/nfs.exports:/etc/exports:ro,noexec,nosuid
+      - ./artifacts:/artifacts:ro
+    ports:
+      - "2049:2049/tcp"
+      - "2049:2049/udp"
+      - "111:111/tcp"
+      - "111:111/udp"
+    network_mode: host
+    restart: unless-stopped

@@ -1,0 +1,11 @@
+FROM ubuntu:22.04
+
+# Установка NFS сервера и необходимых пакетов
+RUN apt-get update && apt-get install -y \
+    nfs-kernel-server \
+    rpcbind \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+
+ENTRYPOINT ["/bin/bash", "-c", "exportfs -rav; sleep infinity"]

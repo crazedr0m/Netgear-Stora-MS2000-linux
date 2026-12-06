@@ -1,0 +1,65 @@
+# Dockerfile для сборки ядра Linux для Netgear Stora MS2000
+# ARMv5TE Linux 2.6.22.18
+# Минимальный набор инструментов для сборки
+
+FROM ubuntu:22.04
+
+# Установка критически важных инструментов сборки
+RUN apt-get update && apt-get install -y \
+    # Ядро и заголовки
+    linux-tools-generic \
+    linux-headers-generic \
+    # Инструменты сборки
+    build-essential \
+    bc \
+    bison \
+    flex \
+    make \
+    # Для работы с Git
+    git \
+    # Для работы с x86 -> ARM пересборки
+    qemu-user \
+    # Для работы с U-Boot
+    u-boot-tools \
+    # Для работы с NAND/MTD
+    mtd-utils \
+    # Для работы с сетью
+    netcat \
+    # Для отладки
+    strace \
+    # Для работы с разделами
+    parted \
+    fdisk \
+    # Для сжатия
+    gzip \
+    xz-utils \
+    # Для работы с hex
+    xxd \
+    # Для работы с скомпилированным кодом
+    binutils \
+    # Для работы с библиотеками
+    libncurses5-dev \
+    libgdbm-dev \
+    libssl-dev \
+    libelf-dev \
+    libcap-dev \
+    # Для работы с C
+    gcc \
+    g++ \
+    # Для работы с Python (для скриптов)
+    python3 \
+    python3-pip \
+    # Для работы с сжатием файлов образа
+    squashfs-tools \
+    # Очистка
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+# Создание рабочих каталогов
+RUN mkdir -p /build /artifacts /config /scripts
+
+# Установка прав для работы с подмонтированными каталогами
+RUN chmod -R 755 /build /artifacts /config /scripts
+
+# Команда по умолчанию
+CMD ["bash"]
