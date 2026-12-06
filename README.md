@@ -1,177 +1,183 @@
 # Netgear Stora MS2000 - Кастомная прошивка
 
-Проект по созданию кастомной прошивки для Netgear Stora MS2000 (Marvell 88F6281A).
+Проект по созданию кастомной прошивки для Netgear Stora MS2000/2110 (Marvell 88F6281A Kirkwood).
 
 ## Аппаратная платформа
 
-- **CPU:** Marvell Feroceon (ARM926EJ-S, ARMv5TE) - 1000MHz
+- **CPU:** Marvell Feroceon (ARM926EJ-S, ARMv5TE) — 1000MHz
 - **RAM:** 128MB DDR2
 - **Flash NAND:** 256MB Samsung
-- **Storage:** 2 х Seagate 2TB (SATA)
-- **Ethernet:** 2 x Intel PRO/1000 (1Gbps)
+- **Storage:** 2 × SATA (Seagate 2TB)
+- **Ethernet:** 2 × Intel PRO/1000 (1Gbps) — Marvell 88E1318
 - **Serial:** `/dev/ttyUSB0` @ 115200 baud
+- **RTC:** PCF8563
+- **Sensors:** LM75 (температура), TC654 (вентилятор)
 
 ## Структура проекта
 
 ```
 Netgear-Stora-MS2000-linux/
 ├── docker/
-│   └── Dockerfile.build      # Сборка ядра (единый Dockerfile)
-├── docker-compose.yml        # Конфигурация Docker Compose
+│   └── Dockerfile.build          # Сборка ядра (единый Dockerfile)
+├── docker-compose.yml            # Конфигурация Docker Compose
 ├── scripts/
-│   ├── build-kernel.sh       # Сборка ядра
-│   ├── build-with-compose.sh # Сборка через Docker Compose
-│   ├── start-servers-compose.sh # Запуск TFTP/NFS через Compose
-│   └── load-kernel.sh        # Подготовка TFTP
+│   ├── build-kernel.sh           # Сборка ядра
+│   ├── build-with-compose.sh     # Сборка через Docker Compose
+│   ├── build-kernel-container.sh # Скрипт внутри контейнера
+│   ├── start-servers-compose.sh  # Запуск TFTP/NFS через Compose
+│   ├── load-kernel.sh            # Подготовка TFTP
+│   └── start-servers.sh          # Запуск серверов
+├── dts/
+│   └── kirkwood-stora.dts       # Device Tree Source (из OpenWrt)
 ├── config/
-│   ├── kernel.config         # Конфигурация ядра
-│   └── nfs.conf              # Настройки NFS
-├── build/                    # Исходники Linux
-├── artifacts/               # Готовые образы
-│   ├── nfsroot/             # Корневая система NFS
-│   └── nfsboot/             # Boot файлы NFS
-├── tftpboot/                # TFTP корень
-├── tests/                   # Тесты
+│   ├── kernel.config             # Конфигурация ядра
+│   └── nfs.exports               # Настройки NFS
+├── build/                        # Исходники Linux (.gitignore)
+├── artifacts/                    # Готовые образы
+│   ├── nfsroot/                  # Корневая система NFS
+│   └── nfsboot/                  # Boot файлы NFS
+├── tftpboot/                     # TFTP корень
+├── tests/                        # Тесты
+├── doc/
+│   └── kernel-recommendation.md  # Рекомендации по версии ядра
 └── README.md
 ```
 
-## Установка и сборка
+## Быстрый старт
 
-### 1. Подготовка Docker Compose
+### 1. Сборка Docker образа
 
 ```bash
-# Сборка всех образов
-docker compose build
-
-# Сборка только образа для сборки
 docker compose build build-container
 ```
 
 ### 2. Сборка ядра
 
 ```bash
-# Скопировать исходники Linux (или скачать)
-cd build
-wget https://kernel.org/pub/kernel/source/v2.6.22/linux-2.6.22.tar.xz
-tar -xf linux-2.6.22.tar.xz
-mv linux-2.6.22 linux-2.6.22
-
-# Сборка ядра через Docker Compose
-cd ..
+# Сборка через Docker Compose
 ./scripts/build-with-compose.sh
 
-# Или сборка только контейнера сборки
+# Или напрямую через Docker
 docker compose up --build --force-recreate build-container
 ```
 
 ### 3. Запуск TFTP/NFS серверов
 
 ```bash
-# Через скрипт (копирует артефакты)
 ./scripts/start-servers-compose.sh
-
-# Или вручную через docker compose
-docker compose up -d tftp-server nfs-server
 ```
 
 ### 4. Загрузка по TFTP
 
 ```bash
 ./scripts/load-kernel.sh
-
-# Перезагрузка устройства
-# Или через последовательный порт:
-echo "reboot" | cat - /dev/ttyUSB0
 ```
 
-## Тестирование
+## Версия ядра
 
-### Загрузка по TFTP
+**Текущая:** Linux 4.12.14 (минимальная версия с поддержкой Marvell 88F6281)
 
-1. Загрузите U-Boot с NAND
-2. Конфигурируйте U-Boot для загрузки по TFTP
-3. Загрузите zImage из TFTP
-4. Монтируйте корневую систему из NFS
-5. Загрузите initramfs
+Рекомендуется перейти на более новую LTS версию (см. `doc/kernel-recommendation.md`).
 
-### Монтирование NFS
+**Поддержка Device Tree:** kernel 4.12+ использует Device Tree (вместо статичного hardware.c).
+
+## Device Tree (OpenWrt)
+
+DTS файл `kirkwood-stora.dts` взят из OpenWrt (ветка master):
+
+```
+target/linux/kirkwood/files/arch/arm/boot/dts/marvell/kirkwood-stora.dts
+```
+
+**Описание:**
+- **CPU:** Marvell 88F6281 (ARMv5TE)
+- **RAM:** 128 MB
+- **SATA:** 2 порта
+- **NAND разделы:** u-boot (0x0e0000), u-boot-env (0x020000), ubi (0xff00000)
+- **LED:** power (blue), disk1/disk2 (green+red)
+- **Кнопки:** Power (GPIO mpp36), Reset (GPIO mpp38)
+- **Power-off:** GPIO mpp40
+- **I2C:** LM75, TC654, PCF8563
+
+## Сборка ядра вручную
 
 ```bash
-# Настройте /etc/exports в Docker контейнере
-# Или создайте отдельный Docker контейнер для NFS
+# Запуск контейнера с volume на исходники
+docker run -it --rm \
+  -v $(pwd)/build:/build:rw \
+  -v $(pwd)/config:/config:ro \
+  -v $(pwd)/artifacts:/artifacts:rw \
+  -v $(pwd)/dts:/dts:ro \
+  kernel-build:latest bash
+
+# Внутри контейнера:
+cd /build/linux-4.12.18
+
+# Скопировать DTS в дерево исходников (если не сделан)
+cp /dts/kirkwood-stora.dts arch/arm/boot/dts/
+
+# Настроить конфигурацию
+make ARCH=arm CROSS_COMPILE=arm-linux-gnueabi- mvebu_v5_defconfig
+
+# Запустить menuconfig для тонкой настройки
+make ARCH=arm CROSS_COMPILE=arm-linux-gnueabi- menuconfig
+
+# Собрать ядро
+make ARCH=arm CROSS_COMPILE=arm-linux-gnueabi- -j$(nproc)
+
+# Собрать только DTB (Device Tree)
+make ARCH=arm CROSS_COMPILE=arm-linux-gnueabi- kirkwood-stora.dtb
+
+# Результат: arch/arm/boot/zImage и arch/arm/boot/dts/kirkwood-stora.dtb
 ```
 
-## Конфигурация
+## U-Boot загрузка
 
-### kernel.config
-
-Основные опции для ARMv5TE:
-- Console: ttyS0,115200
-- Root: /dev/nfs (можно изменить)
-- Network: enabled
-- Filesystems: squashfs, ext2/3
-
-### nfs.conf
-
-```
-/root *(rw,sync,no_root_squash,no_subtree_check)
-/boot *(ro,sync,no_root_squash,no_subtree_check)
-```
+На устройстве U-Boot ожидает DTB по пути `/boot/dts/kirkwood-netgear_stora_ms2000.dtb`.
+DTS из OpenWrt компилируется в `kirkwood-stora.dtb`. Необходимо либо настроить U-Boot,
+либо переименовать/скопировать файл.
 
 ## Проблемы и решения
-
-### Ошибка: root=/dev/nfs не работает
-
-Решение:
-1. Убедитесь, что NFS сервер запущен
-2. Проверьте настройки /etc/exports
-3. Проверьте firewall (пorts 2049, 111, 20048)
 
 ### Ошибка: bootfail_script
 
 Файл содержит синтаксическую ошибку. Можно удалить или исправить:
 ```bash
-# Проверка
-cat /sbin/bootfail_script
-
-# Удаление или исправление
 rm /sbin/bootfail_script
-# или
-sed -i 's/syntax error//' /sbin/bootfail_script
 ```
+
+### NFS root не работает
+
+Проверьте:
+1. NFS сервер запущен (порты 2049, 111, 20048)
+2. Настройки /etc/exports
+3. Firewall
+
+### Device Tree не загружается
+
+U-Boot версии 2017+ требует DTB файл. Убедитесь, что:
+- `kirkwood-stora.dtb` (или переименованный) доступен по TFTP
+- U-Boot настроен на загрузку DTB
 
 ## Полезные команды
 
-### Чтение с последовательного порта
-
 ```bash
-# Чтение
+# Мониторинг последовательного порта
 cat /dev/ttyUSB0
 
 # Отправка команды
 echo "ls" | cat - /dev/ttyUSB0
 
-# Python скрипт
-python3 -c "
-import serial
-ser = serial.Serial('/dev/ttyUSB0', 115200)
-ser.write(b'команда\n')
-print(ser.readline().decode())
-"
-```
-
-### Мониторинг загрузки
-
-```bash
-# Следить за загрузкой ядра
+# Мониторинг загрузки ядра
 tail -f /dev/ttyUSB0 | grep -E 'Starting kernel|Kernel version'
 ```
 
 ## Ссылки
 
-- [Linux 2.6.22 Kernel](https://kernel.org/pub/kernel/source/v2.6.22/)
-- [Marvell Orion SoC Documentation](https://github.com/marvell/linux-orion)
-- [ARM cross-compilation](https://www.kernel.org/pub/linux/kernel/linux-2.6/README-ARM)
+- [OpenWrt — Netgear Stora MS2000/2110](https://openwrt.org/toh/globalscale/88f6281)
+- [OpenWrt исходники (kirkwood target)](https://git.openwrt.org/openwrt/openwrt/tree/?path=target/linux/kirkwood)
+- [Linux 4.12 Kernel](https://kernel.org/pub/linux/kernel/v4.x/)
+- [Marvell Kirkwood в mainline](https://github.com/openwrt/openwrt/issues/26637)
 
 ## Лицензия
 
