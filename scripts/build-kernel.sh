@@ -75,6 +75,9 @@ docker run --rm \
     make ARCH=arm CROSS_COMPILE=arm-linux-gnueabi- HOSTCFLAGS='-fcommon' -j\$(nproc)
     cp arch/arm/boot/zImage /artifacts/zImage
     cp arch/arm/boot/dts/kirkwood-stora.dtb /artifacts/ 2>/dev/null || true
+    if [ -f /artifacts/kirkwood-stora.dtb ]; then
+      cat /artifacts/zImage /artifacts/kirkwood-stora.dtb > /artifacts/zImage_dtb
+    fi
   "
 
 # Проверка результатов

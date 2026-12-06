@@ -55,6 +55,9 @@ if [ -f "arch/arm/boot/zImage" ]; then
     if [ -f "arch/arm/boot/dts/kirkwood-stora.dtb" ]; then
         cp arch/arm/boot/dts/kirkwood-stora.dtb /artifacts/
         echo "✅ DTB собран"
+        # Вшиваем DTB в zImage (CONFIG_ARM_APPENDED_DTB=y)
+        cat /artifacts/zImage /artifacts/kirkwood-stora.dtb > /artifacts/zImage_dtb
+        echo "   → zImage_dtb (zImage + DTB appended)"
     fi
 
     echo ""

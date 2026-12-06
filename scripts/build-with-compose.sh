@@ -65,6 +65,10 @@ docker compose run --rm build-container bash -c "
   echo '=== Копирование артефактов ==='
   cp arch/arm/boot/zImage /artifacts/zImage
   cp arch/arm/boot/dts/kirkwood-stora.dtb /artifacts/ 2>/dev/null || true
+  if [ -f /artifacts/kirkwood-stora.dtb ]; then
+    cat /artifacts/zImage /artifacts/kirkwood-stora.dtb > /artifacts/zImage_dtb
+    echo '   → zImage_dtb (zImage + DTB appended)'
+  fi
 "
 
 # Проверка результатов
@@ -72,17 +76,17 @@ echo ""
 echo "=== Проверка артефактов ==="
 if [ -f "$PROJECT_DIR/artifacts/zImage" ]; then
     echo "✅ zImage собран: $(ls -lh "$PROJECT_DIR/artifacts/zImage" | awk '{print $5}')"
-    cp "$PROJECT_DIR/artifacts/zImage" "$PROJECT_DIR/tftpboot/"
-    echo "   → tftpboot/zImage"
 else
     echo "❌ zImage не найден"
     exit 1
 fi
 
-if [ -f "$PROJECT_DIR/artifacts/kirkwood-stora.dtb" ]; then
+if [ -f "$PROJECT_DIR/artifacts/zImage_dtb" ]; then
+    echo "✅ zImage_dtb (с вшитым DTB): $(ls -lh "$PROJECT_DIR/artifacts/zImage_dtb" | awk '{print $5}')"
+    cp "$PROJECT_DIR/artifacts/zImage_dtb" "$PROJECT_DIR/tftpboot/"
+    echo "   → tftpboot/zImage_dtb"
+elif [ -f "$PROJECT_DIR/artifacts/kirkwood-stora.dtb" ]; then
     echo "✅ DTB собран: $(ls -lh "$PROJECT_DIR/artifacts/kirkwood-stora.dtb" | awk '{print $5}')"
-    cp "$PROJECT_DIR/artifacts/kirkwood-stora.dtb" "$PROJECT_DIR/tftpboot/"
-    echo "   → tftpboot/kirkwood-stora.dtb"
 else
     echo "⚠ DTB не создан"
 fi
