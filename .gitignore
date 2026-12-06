@@ -1,6 +1,5 @@
 # Сборка ядра
-build/linux-2.6.22.18/.config
-build/linux-2.6.22.18/.*
+build/linux-*
 artifacts/*.o
 artifacts/*.ko
 artifacts/modules/
