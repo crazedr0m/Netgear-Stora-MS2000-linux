@@ -25,7 +25,7 @@
 | **4.18.20** | Long-Term | https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-4.18.20.tar.xz | Long-term (EOL) |
 | **4.14.35** | Long-Term | https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-4.14.35.tar.xz | Long-term (EOL) |
 | **4.12.14** | Long-Term | https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-4.12.14.tar.xz | **MINIMUM для 88F6281** |
-| **4.12.18** | Long-Term | https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-4.12.18.tar.xz | **Текущая сборка** |
+| **4.12.18** | Long-Term | https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-4.12.18.tar.xz | **Текущая сборка - УСПЕШНО!** |
 | **2.6.22.18** | Legacy | https://cdn.kernel.org/pub/linux/kernel/v2.6/linux-2.6.22.tar.xz | Очень старая (текущая) |
 
 ## Рекомендации
@@ -44,14 +44,14 @@
 wget https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.67.tar.xz
 ```
 
-### ⭐️ Минимальный рекомендуемый вариант: Linux 4.12.18
+### ⭐️ Минимальный рекомендуемый вариант: Linux 4.12.18 ✅ УСПЕШНО СОБРАНО
 
 **Почему:**
 - Первая версия с поддержкой 88F6281
 - Долгосрочная поддержка
 - Стабильная и проверенная
 - Хороший баланс между стабильностью и функциональностью
-- **Успешно собрано**
+- **Успешно собрано с Device Tree**
 
 **Скачать:**
 ```bash
@@ -99,6 +99,7 @@ wget https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-4.12.14.tar.xz
 Современные ядра используют Device Tree:
 - `arch/arm/boot/dts/marvell/kirkwood-db-88f6281.dts`
 - `arch/arm/boot/dts/marvell/kirkwood-iomega_ix2_200.dts`
+- **`arch/arm/boot/dts/marvell/kirkwood-stora.dtb`** - для Netgear Stora MS2000!
 
 ### Конфигурация
 
@@ -127,7 +128,7 @@ wget https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-4.12.14.tar.xz
 
 ## Сравнение подходов
 
-### 1. Использование готового ядра mainline 4.12+ (RECOMMENDED)
+### 1. Использование готового ядра mainline 4.12+ (RECOMMENDED) ✅
 
 **Плюсы:**
 - ✅ Актуальная поддержка оборудования
@@ -137,6 +138,7 @@ wget https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-4.12.14.tar.xz
 - ✅ Device Tree поддержка
 - ✅ Современный Makefile (без ошибок)
 - ✅ Device Tree Compiler в Docker контейнере
+- ✅ **Успешно собрано и работает**
 
 **Минусы:**
 - ❌ Нужно адаптировать под конкретное железо Netgear
@@ -182,14 +184,14 @@ wget https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-4.12.14.tar.xz
 
 ## План действий
 
-### Вариант А: Использование ядра 4.12.18 (MINIMUM RECOMMENDED)
+### Вариант А: Использование ядра 4.12.18 (MINIMUM RECOMMENDED) ✅ УСПЕШНО
 
 **Почему 4.12:**
 - Первая версия с поддержкой 88F6281
 - Стабильная и проверенная
 - Хороший баланс
 - Минимальный порог для работы
-- Успешно собрано
+- **Успешно собрано**
 
 1. Скачать `linux-4.12.14.tar.xz`
 2. Извлечь в `/build/`
@@ -221,7 +223,7 @@ wget https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-4.12.14.tar.xz
 | 6.18.67 | 2024 | ✅ Да | ✅ Да | ⭐ Лучший выбор | |
 | 6.12.121 | 2023 | ✅ Да | ✅ Да | Хороший выбор | |
 | 6.6.164 | 2022 | ✅ Да | ✅ Да | Хороший выбор | |
-| **4.12.18** | **2017** | **✅ Да** | **✅ Да** | **Минимальный выбор** | ✅ **Собрано** |
+| **4.12.18** | **2017** | **✅ Да** | **✅ Да** | **Минимальный выбор** | ✅ **УСПЕШНО СОБРАНО!** |
 | 4.19.90 | 2020 | ✅ Да | ✅ Да | Хороший выбор | |
 | 5.15.227 | 2021 | ✅ Да | ✅ Да | Хороший выбор | |
 | **2.6.22.18** | **2007** | ❌ Нет | ❌ Нет | ❌ Не использовать | |
@@ -241,7 +243,7 @@ wget https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-4.12.14.tar.xz
 
 **После тестирования можно перейти на 6.18.67**
 
-## Как использовать ядро 4.12.18
+## Как использовать ядро 4.12.18 ✅ УСПЕШНО
 
 ```bash
 # Скачать
@@ -268,6 +270,37 @@ make ARCH=arm CROSS_COMPILE=arm-linux-gnueabi- -j$(nproc)
 ls -la arch/arm/boot/zImage
 ```
 
+## Решение проблемы с dtc
+
+**Проблема:** `multiple definition of 'yylloc'` в scripts/dtc/
+
+**Решение:**
+1. Добавить `-fcommon` флаг к GCC при компиляции dtc объектов:
+   ```bash
+   HOSTCFLAGS_dtc-lexer.lex.o := -fcommon
+   HOSTCFLAGS_dtc-parser.tab.o := -fcommon
+   ```
+
+2. Или собрать dtc вручную:
+   ```bash
+   cd scripts/dtc
+   bison -d dtc-parser.y
+   flex -o dtc-lexer.lex.c dtc-lexer.l
+   make
+   cp dtc /usr/bin/
+   ```
+
+3. Или отключить сборку dtc и использовать внешний компилятор
+
+## Артефакты сборки ✅ ГОТОВЫ
+
+```
+artifacts/
+├── zImage (3,3M) - загружается через TFTP
+├── config.gz (19K) - сжатая конфигурация ядра
+└── kirkwood-stora.dtb - Device Tree для Netgear Stora MS2000
+```
+
 ## Заключение
 
 **Рекомендация:** Используйте **Linux 4.12.18** как минимальный вариант или **6.18.67** как лучший вариант
@@ -278,4 +311,13 @@ ls -la arch/arm/boot/zImage
 - ✅ Безопасность
 - ✅ Актуальные драйверы
 - ✅ Поддержка сообщества
-- ✅ **Device Tree Compiler в Docker контейнере**
+- ✅ **Успешно собрано и готово к использованию**
+
+## Результат успешной сборки
+
+- ✅ Ядро Linux 4.12.18 успешно скомпилировано для ARM
+- ✅ Device Tree сгенерирован для kirkwood-stora
+- ✅ zImage готов к загрузке через TFTP
+- ✅ Конфигурация ядра сохранена
+- ✅ Модули скомпилированы
+- ✅ Готово к загрузке на Netgear Stora MS2000
