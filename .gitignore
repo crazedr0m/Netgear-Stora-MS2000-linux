@@ -1,0 +1,33 @@
+# Сборка ядра
+build/linux-2.6.22.18/.config
+build/linux-2.6.22.18/.*
+artifacts/*.o
+artifacts/*.ko
+artifacts/modules/
+
+# Исходники ядра
+build/linux-*.tar.xz
+
+# LFS
+.lfs/
+
+# Docker
+docker-build-cache/
+
+# Логирование
+*.log
+/tmp/*.log
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Системные файлы
+.DS_Store
+Thumbs.db
+
+# TFTP (опционально)
+tftpboot/*.bin
+tftpboot/*.elf
