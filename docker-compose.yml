@@ -5,21 +5,40 @@ services:
     build:
       context: ./docker
       dockerfile: Dockerfile.build
+    image: kernel-build:latest
     container_name: kernel-build
-    # Постоянные каталоги в хост-системе (артефакты)
     volumes:
       - ./artifacts:/artifacts:rw
       - ./tftpboot:/tftpboot:rw
       - ./build:/build:rw
-    working_dir: /build
-    # По умолчанию запускаем bash для ручного управления
-    command: bash
+      - ./config:/config:ro
+      - ./dts:/dts:ro
+    working_dir: /build/linux-4.12.18
+    environment:
+      - ARCH=arm
+      - CROSS_COMPILE=arm-linux-gnueabi-
+      - KERNEL_VERSION=linux-4.12.18
+    command: >
+      bash -c "
+        set -e
+        cp /config/kernel.config /build/linux-4.12.18/.config 2>/dev/null || true
+        cp /dts/kirkwood-stora.dts /build/linux-4.12.18/arch/arm/boot/dts/ 2>/dev/null || true
+        grep -q 'kirkwood-stora.dtb' /build/linux-4.12.18/arch/arm/boot/dts/Makefile ||
+          sed -i '/kirkwood-sheevaplug-esata.dtb/a \\tkirkwood-stora.dtb \\' /build/linux-4.12.18/arch/arm/boot/dts/Makefile
+        cd /build/linux-4.12.18
+        make olddefconfig
+        make HOSTCFLAGS='-fcommon' -j\$$(nproc)
+        cp arch/arm/boot/zImage /artifacts/zImage
+        cp arch/arm/boot/dts/kirkwood-stora.dtb /artifacts/ 2>/dev/null || true
+        echo ''
+        echo '=== Готово ==='
+        ls -lh /artifacts/
+      "
 
-  # TFTP сервер (кристал/tftp-server)
+  # TFTP сервер
   tftp-server:
     image: cristol/tftp-server:latest
     container_name: tftp-server
-    # Постоянные каталоги в хост-системе
     volumes:
       - ./tftpboot:/tftpboot:ro
     ports:
@@ -28,14 +47,13 @@ services:
     privileged: true
     restart: unless-stopped
 
-  # NFS сервер (собственный образ)
+  # NFS сервер
   nfs-server:
     build:
       context: ./docker
       dockerfile: Dockerfile.nfs
     image: nfs-server:latest
     container_name: nfs-server
-    # Постоянные каталоги в хост-системе
     volumes:
       - ./config/nfs.exports:/etc/exports:ro,noexec,nosuid
       - ./artifacts:/artifacts:ro

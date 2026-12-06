@@ -1,5 +1,6 @@
 # Сборка ядра
 build/linux-*
+config/kernel.config.generated
 artifacts/*.o
 artifacts/*.ko
 artifacts/modules/

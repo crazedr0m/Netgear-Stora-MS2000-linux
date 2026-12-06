@@ -1,28 +1,27 @@
 #!/bin/bash
-# Скрипт сборки через Docker Compose
+# Скрипт сборки через Docker Compose для Linux 4.12.x
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-DOCKER_COMPOSE="$PROJECT_DIR/docker-compose.yml"
+
+KERNEL_DIR="linux-4.12.18"
 
 echo "=== Сборка через Docker Compose ==="
 echo "Проект: $PROJECT_DIR"
+echo "Ядро: $KERNEL_DIR"
 echo ""
 
 # Проверка Docker Compose
 if ! command -v docker-compose &> /dev/null && ! docker compose version &> /dev/null; then
     echo "Ошибка: Docker Compose не найден"
-    echo "Установите:"
-    echo "  apt install docker-compose"
-    echo "  или используйте: docker compose"
     exit 1
 fi
 
 # Создание каталогов
 mkdir -p \
-    "$PROJECT_DIR/build/linux-2.6.22" \
+    "$PROJECT_DIR/build/$KERNEL_DIR" \
     "$PROJECT_DIR/artifacts" \
     "$PROJECT_DIR/tftpboot" \
     "$PROJECT_DIR/artifacts/nfsroot" \
@@ -36,49 +35,58 @@ docker compose build build-container
 # Копирование конфигурации
 echo ""
 echo "=== Копирование конфигурации ядра ==="
-cp "$PROJECT_DIR/config/kernel.config" "$PROJECT_DIR/build/linux-2.6.22/.config"
+cp "$PROJECT_DIR/config/kernel.config" "$PROJECT_DIR/build/$KERNEL_DIR/.config"
+
+# Копирование DTS файла
+echo ""
+echo "=== Установка Device Tree (kirkwood-stora.dts) ==="
+cp "$PROJECT_DIR/dts/kirkwood-stora.dts" "$PROJECT_DIR/build/$KERNEL_DIR/arch/arm/boot/dts/"
+
+# Добавление в Makefile, если нет
+grep -q 'kirkwood-stora.dtb' "$PROJECT_DIR/build/$KERNEL_DIR/arch/arm/boot/dts/Makefile" || \
+    sed -i '/kirkwood-sheevaplug-esata.dtb/a \\tkirkwood-stora.dtb \\' \
+    "$PROJECT_DIR/build/$KERNEL_DIR/arch/arm/boot/dts/Makefile"
 
 # Запуск контейнера сборки
 echo ""
 echo "=== Запуск контейнера сборки ==="
-docker compose up --build --force-recreate build-container
+docker compose run --rm build-container bash -c "
+  set -e
+  cd /build/$KERNEL_DIR
+
+  echo '=== Настройка конфигурации ==='
+  make ARCH=arm CROSS_COMPILE=arm-linux-gnueabi- olddefconfig
+
+  echo ''
+  echo '=== Сборка ядра ==='
+  make ARCH=arm CROSS_COMPILE=arm-linux-gnueabi- HOSTCFLAGS='-fcommon' -j\$(nproc)
+
+  echo ''
+  echo '=== Копирование артефактов ==='
+  cp arch/arm/boot/zImage /artifacts/zImage
+  cp arch/arm/boot/dts/kirkwood-stora.dtb /artifacts/ 2>/dev/null || true
+"
 
 # Проверка результатов
 echo ""
 echo "=== Проверка артефактов ==="
 if [ -f "$PROJECT_DIR/artifacts/zImage" ]; then
-    echo "✓ zImage создан"
+    echo "✅ zImage собран: $(ls -lh "$PROJECT_DIR/artifacts/zImage" | awk '{print $5}')"
+    cp "$PROJECT_DIR/artifacts/zImage" "$PROJECT_DIR/tftpboot/"
+    echo "   → tftpboot/zImage"
 else
-    echo "✗ zImage не найден"
+    echo "❌ zImage не найден"
     exit 1
 fi
 
-if [ -f "$PROJECT_DIR/artifacts/config.gz" ]; then
-    echo "✓ config.gz создан"
+if [ -f "$PROJECT_DIR/artifacts/kirkwood-stora.dtb" ]; then
+    echo "✅ DTB собран: $(ls -lh "$PROJECT_DIR/artifacts/kirkwood-stora.dtb" | awk '{print $5}')"
+    cp "$PROJECT_DIR/artifacts/kirkwood-stora.dtb" "$PROJECT_DIR/tftpboot/"
+    echo "   → tftpboot/kirkwood-stora.dtb"
 else
-    echo "⚠ config.gz не создан (можно игнорировать)"
+    echo "⚠ DTB не создан"
 fi
 
 echo ""
-echo "=== Тестирование серверов ==="
-echo "Запуск TFTP/NFS серверов..."
-docker compose up -d tftp-server nfs-server
-
-sleep 5
-
-echo ""
-echo "=== Статус контейнеров ==="
-docker compose ps
-
-echo ""
-echo "=== Проверка доступности портов ==="
-docker compose port tftp-server 69
-docker compose port nfs-server 2049
-
-echo ""
 echo "=== Готово ==="
-echo "Для остановки серверов:"
-echo "  docker compose down"
-echo ""
-echo "Для остановки только сборки:"
-echo "  docker compose stop build-container"
+echo "Для запуска TFTP/NFS серверов: docker compose up -d tftp-server nfs-server"

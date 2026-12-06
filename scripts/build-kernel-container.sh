@@ -1,65 +1,67 @@
 #!/bin/bash
 # Скрипт сборки внутри Docker контейнера
-# Для сборки ядра ARM
+# Для сборки ядра ARM (Linux 4.12.x)
 
 set -e
 
+KERNEL_VERSION="${KERNEL_VERSION:-linux-4.12.18}"
+
 # Проверка наличия исходников Linux
-if [ ! -d "/build/linux-$KERNEL_VERSION" ]; then
-    echo "Исходники Linux не найдены в /build/linux-$KERNEL_VERSION"
-    echo "Скопируйте исходники в этот каталог или используйте:"
-    echo "  git clone https://kernel.org/pub/kernel/linux/v2.6.22/linux-2.6.22.tar.xz /build/linux-2.6.22"
+if [ ! -d "/build/$KERNEL_VERSION" ]; then
+    echo "Исходники Linux не найдены в /build/$KERNEL_VERSION"
+    echo "Скопируйте исходники в build/$KERNEL_VERSION"
     exit 1
 fi
 
 # Копирование конфигурации
 echo "Копирование конфигурации ядра..."
-mkdir -p /build/linux-$KERNEL_VERSION/.config
-cp /config/kernel.config /build/linux-$KERNEL_VERSION/.config 2>/dev/null || true
+cp /config/kernel.config "/build/$KERNEL_VERSION/.config" 2>/dev/null || true
 
-# Экспорт переменных окружения для перекompилляции x86 -> ARM
+# Копирование DTS
+echo "Копирование Device Tree..."
+cp /dts/kirkwood-stora.dts "/build/$KERNEL_VERSION/arch/arm/boot/dts/" 2>/dev/null || true
+grep -q 'kirkwood-stora.dtb' "/build/$KERNEL_VERSION/arch/arm/boot/dts/Makefile" || \
+    sed -i '/kirkwood-sheevaplug-esata.dtb/a \\tkirkwood-stora.dtb \\' \
+    "/build/$KERNEL_VERSION/arch/arm/boot/dts/Makefile" 2>/dev/null || true
+
+# Экспорт переменных
 export ARCH=arm
 export CROSS_COMPILE=arm-linux-gnueabi-
 export KERNEL_VERSION=$KERNEL_VERSION
 
-# Настройка переменных для x86 хоста
-export CROSS_COMPILE_x86="arm-linux-gnueabi-"
-export HOSTNAME=x86_64-linux-gnu
-
 # Компиляция ядра
 echo "=== Начало компиляции ядра ==="
-cd /build/linux-$KERNEL_VERSION
+cd "/build/$KERNEL_VERSION"
 
 # Проверка конфигурации
 if [ ! -f ".config" ]; then
-    echo "Конфигурация ядра не найдена"
-    echo "Создаем базовую конфигурацию ARM..."
-    make defconfig ARCH=arm CROSS_COMPILE=arm-linux-gnueabi-
+    echo "Конфигурация не найдена, создаем базовую..."
+    make ARCH=arm CROSS_COMPILE=arm-linux-gnueabi- mvebu_v5_defconfig
 fi
 
-echo "Компиляция ядра..."
-make -j$(nproc) ARCH=arm CROSS_COMPILE=arm-linux-gnueabi-
+echo "Настройка конфигурации..."
+make ARCH=arm CROSS_COMPILE=arm-linux-gnueabi- olddefconfig
+
+echo "Компиляция ядра (с HOSTCFLAGS=-fcommon для совместимости)..."
+make -j$(nproc) ARCH=arm CROSS_COMPILE=arm-linux-gnueabi- HOSTCFLAGS='-fcommon'
 
 # Проверка результатов
+echo "=== Проверка результатов ==="
 if [ -f "arch/arm/boot/zImage" ]; then
-    echo "=== Ядро скомпилировано ==="
+    echo "✅ Ядро скомпилировано"
     cp arch/arm/boot/zImage /artifacts/zImage
-    
-    # Сжатие конфигурации
-    make savedefconfig ARCH=arm CROSS_COMPILE=arm-linux-gnueabi- > /artifacts/config
-    gzip -f /artifacts/config
-    mv /artifacts/config.gz /artifacts/config.gz
-    
-    # Копирование модулей (если нужны)
-    if [ -d "modules" ]; then
-        cp -r modules /artifacts/modules
+
+    # DTB
+    if [ -f "arch/arm/boot/dts/kirkwood-stora.dtb" ]; then
+        cp arch/arm/boot/dts/kirkwood-stora.dtb /artifacts/
+        echo "✅ DTB собран"
     fi
-    
+
+    echo ""
     echo "Артефакты:"
-    echo "  - /artifacts/zImage"
-    echo "  - /artifacts/config.gz"
+    ls -lh /artifacts/
 else
-    echo "Ошибка: Ядро не скомпилировано"
+    echo "❌ Ошибка: Ядро не скомпилировано"
     exit 1
 fi
 
