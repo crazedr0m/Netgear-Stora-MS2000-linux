@@ -1,6 +1,4 @@
-# Docker Compose для сборки ядра и сервисов
 services:
-  # Контейнер для сборки ядра
   build-container:
     build:
       context: ./docker
@@ -13,33 +11,14 @@ services:
       - ./build:/build:rw
       - ./config:/config:ro
       - ./dts:/dts:ro
-    working_dir: /build/linux-4.12.18
+      - ./docker/build-kernel.sh:/build/build-kernel.sh:ro
+    working_dir: /build
     environment:
       - ARCH=arm
       - CROSS_COMPILE=arm-linux-gnueabi-
-      - KERNEL_VERSION=linux-4.12.18
-    command: >
-      bash -c "
-        set -e
-        cp /config/kernel.config /build/linux-4.12.18/.config 2>/dev/null || true
-        cp /dts/kirkwood-stora.dts /build/linux-4.12.18/arch/arm/boot/dts/ 2>/dev/null || true
-        grep -q 'kirkwood-stora.dtb' /build/linux-4.12.18/arch/arm/boot/dts/Makefile ||
-          sed -i '/kirkwood-sheevaplug-esata.dtb/a \\tkirkwood-stora.dtb \\' /build/linux-4.12.18/arch/arm/boot/dts/Makefile
-        cd /build/linux-4.12.18
-        make olddefconfig
-        make HOSTCFLAGS='-fcommon' -j\$$(nproc)
-        cp arch/arm/boot/zImage /artifacts/zImage
-        cp arch/arm/boot/dts/kirkwood-stora.dtb /artifacts/ 2>/dev/null || true
-        if [ -f /artifacts/kirkwood-stora.dtb ]; then
-          cat /artifacts/zImage /artifacts/kirkwood-stora.dtb > /artifacts/zImage_dtb
-          echo '   → zImage_dtb (zImage + DTB appended)'
-        fi
-        echo ''
-        echo '=== Готово ==='
-        ls -lh /artifacts/
-      "
+      - KERNEL_DIR=linux-4.12.18
+    command: bash /build/build-kernel.sh
 
-  # TFTP сервер
   tftp-server:
     image: cristol/tftp-server:latest
     container_name: tftp-server
@@ -51,7 +30,6 @@ services:
     privileged: true
     restart: unless-stopped
 
-  # NFS сервер
   nfs-server:
     build:
       context: ./docker
@@ -59,7 +37,7 @@ services:
     image: nfs-server:latest
     container_name: nfs-server
     volumes:
-      - ./config/nfs.exports:/etc/exports:ro,noexec,nosuid
+      - ./config/nfs.exports:/etc/exports:ro
       - ./artifacts:/artifacts:ro
     ports:
       - "2049:2049/tcp"
